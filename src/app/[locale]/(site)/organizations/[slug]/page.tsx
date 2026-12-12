@@ -9,7 +9,9 @@ import { Container, Section } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import { getOpportunityType } from "@/lib/core/opportunity-types";
 import type { OpportunityTypeId } from "@/lib/core/types";
-import { ORGANIZATIONS_PATH, getSeoData, isValidSlug, listingsOfOrg, opportunityPath, orgIndexable, orgPath, organizationsOf, renderTime } from "@/lib/programmatic";
+import { ORGANIZATIONS_PATH, getSeoData, isClosed, isValidSlug, lastmodOf, listingsOfOrg, opportunityPath, orgIndexable, orgPath, organizationsOf, renderTime } from "@/lib/programmatic";
+import { formatPostDate } from "@/lib/blog";
+import { orgAnswer } from "@/lib/listing-aeo";
 import { itemListLd, pageMetadata } from "@/lib/seo";
 
 export const revalidate = 86400; // freshness comes from the "opportunities" cache tag (sources run, expiry cron, admin edits)
@@ -56,6 +58,16 @@ export default async function OrganizationPage({ params }: Props) {
   const others = organizationsOf(all)
     .filter((o) => o.slug !== slug && o.types.some((t) => listings.some((l) => l.type === t)))
     .slice(0, 8);
+  // AEO v3: answer block and a visible Last updated (= the newest listing change); same URL, title and H1.
+  const dated = listings.filter((l) => l.deadline && !l.rolling && !isClosed(l, now)).sort((a, b) => Date.parse(a.deadline as string) - Date.parse(b.deadline as string));
+  const updated = listings.map((l) => lastmodOf(l)).filter((d): d is string => Boolean(d)).sort().pop() ?? null;
+  const answer = orgAnswer({
+    name,
+    count: listings.length,
+    types: [...new Set(listings.map((l) => getOpportunityType(l.type).plural.en))],
+    soonest: dated[0] ? { name: dated[0].name, date: dated[0].deadline as string } : null,
+    checkedAt: null,
+  });
 
   return (
     <>
@@ -71,7 +83,18 @@ export default async function OrganizationPage({ params }: Props) {
         <header className="mt-6 max-w-3xl">
           <p className="eyebrow eyebrow-dot">Organization</p>
           <h1 className="display mt-3 text-[2.2rem] text-ink sm:text-[3.1rem]">{name}</h1>
-          <p className="lede mt-4 sm:text-[1.12rem]">
+          {updated ? (
+            <p className="mt-2 text-[0.86rem] text-ink-4">
+              Last updated <time dateTime={updated}>{formatPostDate(updated)}</time>
+            </p>
+          ) : null}
+          <div className="pane relative mt-6 overflow-hidden px-6 py-5 before:absolute before:inset-y-5 before:left-0 before:w-[4px] before:rounded-r-full before:bg-accent sm:px-8 sm:py-6">
+            <p className="eyebrow eyebrow-accent">The short answer</p>
+            <p className="mt-2 text-[1.08rem] leading-relaxed text-ink" data-answer>
+              {answer}
+            </p>
+          </div>
+          <p className="lede mt-5 sm:text-[1.12rem]">
             {listings.length} open {listings.length === 1 ? "opportunity" : "opportunities"}: {typesLine(listings.map((l) => l.type))}. Dates, amounts and rules
             come from each official page; anything not published there says so.
           </p>

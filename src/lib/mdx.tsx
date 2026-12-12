@@ -4,6 +4,7 @@ import { compileMDX } from "next-mdx-remote/rsc";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { Answer, Callout, DataPoint, MdxLink } from "@/components/blog/MdxBlocks";
+import { DataTable, LiveList } from "@/components/blog/DataBlocks";
 import { rehypeAutolink, type AutolinkTerm } from "./autolink";
 
 /*
@@ -18,6 +19,8 @@ export const MDX_COMPONENTS = {
   Callout,
   Answer,
   DataPoint,
+  DataTable,
+  LiveList,
   a: MdxLink,
 };
 

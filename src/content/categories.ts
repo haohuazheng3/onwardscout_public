@@ -82,6 +82,26 @@ export const CATEGORIES: readonly Category[] = [
       "Creative opportunities are scattered across thousands of small calls, each with its own format. Residencies, grants and film and music open calls are one click away; the pages here help with what every call asks for: a statement, a bio, a CV and, for creators, a media kit.",
     opportunityTypes: ["open-calls", "residencies", "grants", "awards", "competitions", "brand-partnerships"],
   },
+  {
+    slug: "returning-to-work",
+    name: "Returning to work",
+    title: "Returnships and returning to work after a career break",
+    description:
+      "Returnships open now, who qualifies after a career break, whether they pay, and how to apply, from Onward Scout's index of 77 programmes checked on their official pages.",
+    intro:
+      "A career break changes which doors are open, not whether they are. These pages answer one question each about returnships and returning to work: who runs them, how long a break they expect, whether they pay, how to explain the gap, and which programmes are taking applications now.",
+    opportunityTypes: ["returnships", "graduate-programs"],
+  },
+  {
+    slug: "hackathons",
+    name: "Hackathons",
+    title: "Hackathons open now and how to enter, win and get noticed",
+    description:
+      "Hackathons open now for students and developers: who can enter, team sizes, prizes, idea submissions and demo videos, from Onward Scout's index of 39 events read on their official pages.",
+    intro:
+      "Most hackathon questions are about rules nobody reads until it is too late: who is eligible from which country, how big a team can be, whether a demo video is required, how the idea round works. Each page here answers one of them from the official rules and points to events you can still enter.",
+    opportunityTypes: ["hackathons", "competitions"],
+  },
 ];
 
 export function categoryBySlug(slug: string): Category | null {

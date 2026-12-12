@@ -25,6 +25,8 @@ import {
   renderTime,
 } from "@/lib/programmatic";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
+import { formatPostDate } from "@/lib/blog";
+import { fitSentences } from "@/lib/listing-aeo";
 import { SITE } from "@/lib/site";
 
 export const revalidate = 86400; // freshness comes from the "opportunities" cache tag (sources run, expiry cron, admin edits)
@@ -75,6 +77,17 @@ export default async function CareerPage({ params }: Props) {
   const checklist = materialChecklist(profile.materials.slice(0, 8));
   const industry = industryName(topLevelIndustry(occ.industry));
   const sub = occ.industry.includes(".") ? industryName(occ.industry) : null;
+  // AEO v3: answer block and visible Last updated (= the newest matched listing change); same URL, title and H1.
+  const kinds = profile.publicTypes.slice(0, 3).map((t) => getOpportunityType(t).plural.en.toLowerCase());
+  const updated = matched.map((l) => l.updatedAt ?? l.verifiedAt ?? l.createdAt).filter((d): d is string => Boolean(d)).sort().pop() ?? null;
+  const answer = fitSentences(
+    [`People working as ${article(label)} usually apply for ${kinds.length ? kinds.join(", ") : "roles and programmes in their field"}.`],
+    [
+      matched.length ? `Onward Scout lists ${matched.length} open ${matched.length === 1 ? "opportunity" : "opportunities"} that match this role by field and subject, each checked against its official page.` : null,
+      checklist.length ? `Most applications ask for ${checklist.slice(0, 3).map((c) => c.label.toLowerCase()).join(", ")}.` : null,
+      "Onward Scout drafts each application from the résumé you already have, and you read it before anything is sent.",
+    ],
+  );
 
   return (
     <>
@@ -97,7 +110,18 @@ export default async function CareerPage({ params }: Props) {
             {sub ?? industry} · {functionName(occ.function)}
           </p>
           <h1 className="display mt-3 text-[2.2rem] text-ink sm:text-[3.1rem]">{label}</h1>
-          <p className="lede mt-4 sm:text-[1.12rem]">
+          {updated ? (
+            <p className="mt-2 text-[0.86rem] text-ink-4">
+              Last updated <time dateTime={updated}>{formatPostDate(updated)}</time>
+            </p>
+          ) : null}
+          <div className="pane relative mt-6 overflow-hidden px-6 py-5 before:absolute before:inset-y-5 before:left-0 before:w-[4px] before:rounded-r-full before:bg-accent sm:px-8 sm:py-6">
+            <p className="eyebrow eyebrow-accent">The short answer</p>
+            <p className="mt-2 text-[1.08rem] leading-relaxed text-ink" data-answer>
+              {answer}
+            </p>
+          </div>
+          <p className="lede mt-5 sm:text-[1.12rem]">
             What people working as {article(label)} can apply for, what each application asks for, and how Onward Scout prepares it from the résumé you
             already have.
           </p>

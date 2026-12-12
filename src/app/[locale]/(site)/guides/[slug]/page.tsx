@@ -18,6 +18,7 @@ import {
   getSeoData,
   hubIndexable,
   isClosed,
+  lastmodOf,
   materialChecklist,
   opportunityPath,
   playbookMeta,
@@ -32,7 +33,10 @@ import {
   type QA,
   renderTime,
 } from "@/lib/programmatic";
-import { howToLd, pageMetadata } from "@/lib/seo";
+import { faqLd, howToLd, pageMetadata } from "@/lib/seo";
+import { formatPostDate } from "@/lib/blog";
+import { acceleratorTerms, hackathonIndex, returnshipIndex } from "@/lib/indexes";
+import { guideAnswer, hubInsight, insightFor, playbookAnswer } from "@/lib/listing-aeo";
 import { applyPath } from "@/lib/site";
 
 export const revalidate = 86400; // freshness comes from the "opportunities" cache tag (sources run, expiry cron, admin edits)
@@ -124,8 +128,18 @@ export default async function GuidePage({ params }: Props) {
     const steps: DatedStep[] = timelineFor(def.id).map((s) => ({ ...s, by: null }));
     const { listings } = await getSeoData();
     const examples = listings.filter((l) => l.type === def.id).slice(0, 6);
+    const ri = returnshipIndex();
+    const hi = hackathonIndex();
+    const ai = acceleratorTerms();
+    const hub = hubInsight(def.id, {
+      returnships: ri ? { rows: ri.rows, name: ri.name } : null,
+      hackathons: hi ? { rows: hi.rows, name: hi.name } : null,
+      accelerators: ai ? { rows: ai.rows, name: ai.name } : null,
+    });
+    const answer = playbookAnswer({ plural: def.plural.en, tips: copy.win, count: listings.filter((l) => l.type === def.id).length, datasetSentence: hub.sentence });
     return (
       <>
+        {hub.faqs.length >= 2 ? <JsonLd data={faqLd(hub.faqs)} /> : null}
         <JsonLd
           data={howToLd({
             name: meta.title,
@@ -140,7 +154,13 @@ export default async function GuidePage({ params }: Props) {
           <header className="mt-6 max-w-3xl">
             <p className="eyebrow eyebrow-dot">Playbook</p>
             <h1 className="display mt-3 text-[2.2rem] text-ink sm:text-[3.1rem]">{meta.title}</h1>
-            <p className="lede mt-4 sm:text-[1.12rem]">{copy.intro}</p>
+            <div className="pane relative mt-6 overflow-hidden px-6 py-5 before:absolute before:inset-y-5 before:left-0 before:w-[4px] before:rounded-r-full before:bg-accent sm:px-8 sm:py-6">
+            <p className="eyebrow eyebrow-accent">The short answer</p>
+            <p className="mt-2 text-[1.08rem] leading-relaxed text-ink" data-answer>
+              {answer}
+            </p>
+          </div>
+            <p className="lede mt-5 sm:text-[1.12rem]">{copy.intro}</p>
           </header>
         </Container>
 
@@ -211,6 +231,28 @@ export default async function GuidePage({ params }: Props) {
   const def = getOpportunityType(d.type);
   const listingPath = opportunityPath(d.type, d.slug);
   const officialUrl = d.apply.url ?? d.url;
+  // AEO v3: answer block and visible Last updated (= dateModified of the listing); same URL, title and H1.
+  const updated = lastmodOf(d);
+  const ri = returnshipIndex();
+  const hi = hackathonIndex();
+  const ai = acceleratorTerms();
+  const insight = insightFor(d.type, d.slug, {
+    returnships: ri ? { rows: ri.rows, name: ri.name } : null,
+    hackathons: hi ? { rows: hi.rows, name: hi.name } : null,
+    accelerators: ai ? { rows: ai.rows, name: ai.name } : null,
+  });
+  const closedNow = isClosed(d, now);
+  const answer = guideAnswer({
+    name: d.name,
+    closed: closedNow,
+    deadline: closedNow || d.rolling ? null : d.deadline,
+    firstRule: g.eligibility[0] ?? null,
+    materials: g.checklist.map((c) => c.label),
+    platform: d.apply.platform,
+    requiresAccount: d.requiresAccount,
+    compare: insight.compare,
+    checkedAt: d.verifiedAt ?? updated,
+  });
 
   return (
     <>
@@ -219,6 +261,7 @@ export default async function GuidePage({ params }: Props) {
           name: g.title,
           description: g.description,
           path: r.path,
+          dateModified: updated,
           steps: g.steps.map((s) => ({ name: s.name, text: s.text })),
           supplies: g.checklist.map((c) => c.label),
         })}
@@ -228,7 +271,18 @@ export default async function GuidePage({ params }: Props) {
         <header className="mt-6 max-w-3xl">
           <p className="eyebrow eyebrow-dot">Program guide</p>
           <h1 className="display mt-3 text-[2.1rem] text-ink sm:text-[3rem]">{g.title}</h1>
-          <p className="lede mt-4 sm:text-[1.12rem]">{d.summary}</p>
+          {updated ? (
+            <p className="mt-2 text-[0.86rem] text-ink-4">
+              Last updated <time dateTime={updated}>{formatPostDate(updated)}</time>
+            </p>
+          ) : null}
+          <div className="pane relative mt-6 overflow-hidden px-6 py-5 before:absolute before:inset-y-5 before:left-0 before:w-[4px] before:rounded-r-full before:bg-accent sm:px-8 sm:py-6">
+            <p className="eyebrow eyebrow-accent">The short answer</p>
+            <p className="mt-2 text-[1.08rem] leading-relaxed text-ink" data-answer>
+              {answer}
+            </p>
+          </div>
+          <p className="lede mt-5 sm:text-[1.12rem]">{d.summary}</p>
           <div className="mt-6 flex flex-wrap gap-3">
             {officialUrl ? (
               <ButtonLink href={officialUrl} variant="ghost" external icon={<ExternalLink size={16} aria-hidden />}>

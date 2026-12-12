@@ -265,6 +265,27 @@ export function articleLd(post: ArticleInput, path: string) {
   };
 }
 
+/** Dataset JSON-LD for a flagship data page (AEO v3): Onward Scout's own coded dataset with its CSV. */
+export function datasetLd(input: { name: string; description: string; path: string; csvPath: string; dateModified: string; n: number; keywords?: string[]; spatial?: string; temporal?: string; variables?: string[] }) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    name: input.name,
+    description: input.description,
+    url: absoluteUrl(input.path),
+    creator: { "@type": "Organization", "@id": ORG_ID, name: SITE.name, url: SITE.url },
+    publisher: { "@id": ORG_ID },
+    dateModified: input.dateModified,
+    isAccessibleForFree: true,
+    ...(input.keywords?.length ? { keywords: input.keywords } : {}),
+    ...(input.spatial ? { spatialCoverage: input.spatial } : {}),
+    ...(input.temporal ? { temporalCoverage: input.temporal } : {}),
+    ...(input.variables?.length ? { variableMeasured: input.variables } : {}),
+    size: `${input.n} records`,
+    distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: absoluteUrl(input.csvPath) }],
+  };
+}
+
 export interface HowToStep {
   name: string;
   text: string;
@@ -273,7 +294,7 @@ export interface HowToStep {
 }
 
 /** /how-it-works and the application guides: ordered steps. */
-export function howToLd(input: { name: string; description: string; path: string; steps: HowToStep[]; totalTime?: string; locale?: Locale; tools?: string[]; supplies?: string[] }) {
+export function howToLd(input: { name: string; description: string; path: string; steps: HowToStep[]; totalTime?: string; locale?: Locale; tools?: string[]; supplies?: string[]; dateModified?: string | null }) {
   return {
     "@context": "https://schema.org",
     "@type": "HowTo",
@@ -282,6 +303,7 @@ export function howToLd(input: { name: string; description: string; path: string
     url: absoluteUrl(input.path),
     inLanguage: htmlLang(input.locale ?? "en"),
     ...(input.totalTime ? { totalTime: input.totalTime } : {}),
+    ...(input.dateModified ? { dateModified: input.dateModified } : {}),
     ...(input.tools?.length ? { tool: input.tools.map((name) => ({ "@type": "HowToTool", name })) } : {}),
     ...(input.supplies?.length ? { supply: input.supplies.map((name) => ({ "@type": "HowToSupply", name })) } : {}),
     step: input.steps.map((s, i) => ({

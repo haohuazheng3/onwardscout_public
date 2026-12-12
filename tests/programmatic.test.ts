@@ -339,7 +339,11 @@ describe("quality gates", () => {
 
   it("indexes a listing only while public, open and described", () => {
     expect(listingIndexable(detail(), NOW)).toBe(true);
-    expect(listingIndexable(detail({ deadline: new Date(NOW - 3 * DAY) }), NOW)).toBe(false);
+    // AEO v3: a closed round stays indexed (it explains and points to open ones) for about 18 months.
+    expect(listingIndexable(detail({ deadline: new Date(NOW - 3 * DAY) }), NOW)).toBe(true);
+    expect(listingIndexable(detail({ status: "expired" }), NOW)).toBe(true);
+    expect(listingIndexable(detail({ deadline: new Date(NOW - 600 * DAY) }), NOW)).toBe(false);
+    expect(listingIndexable(detail({ status: "rejected" }), NOW)).toBe(false);
     expect(listingIndexable(detail({ summary: "Too short." }), NOW)).toBe(false);
     expect(listingIndexable(detail({ public: false }), NOW)).toBe(false);
     expect(listingIndexable(detail({ type: "job" }), NOW)).toBe(false); // jobs have no public pages

@@ -7,6 +7,7 @@ import { Breadcrumbs } from "@/components/seo/Breadcrumbs";
 import { ListingCard, ListingRow, TIMING_TONE } from "@/components/seo/ListingCard";
 import { ApplyCta, applyPromise } from "@/components/seo/ApplyCta";
 import { ScoutCta } from "@/components/seo/ScoutCta";
+import { CiteThis } from "@/components/seo/CiteThis";
 import { englishOnly } from "@/components/seo/english-only";
 import { ButtonLink, Callout, Container, Pane, Section, Tag } from "@/components/ui";
 import { Link, permanentRedirect } from "@/i18n/navigation";
@@ -44,7 +45,10 @@ import {
   type PublicListing,
   renderTime,
 } from "@/lib/programmatic";
-import { absoluteUrl, eventLd, pageMetadata } from "@/lib/seo";
+import { absoluteUrl, eventLd, faqLd, pageMetadata } from "@/lib/seo";
+import { formatPostDate, postUrl, questionPostsFor } from "@/lib/blog";
+import { acceleratorTerms, hackathonIndex, returnshipIndex } from "@/lib/indexes";
+import { insightFor, listingAnswer, listingTakeaways, routeSentence, type FaqItem } from "@/lib/listing-aeo";
 import { applyPath, SITE } from "@/lib/site";
 
 export const revalidate = 86400; // freshness comes from the "opportunities" cache tag (sources run, expiry cron, admin edits)
@@ -80,7 +84,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     path: opportunityPath(d.type, d.slug),
     englishOnly: true,
     image: `/og/opportunity/${d.slug}`,
-    // Closed rounds behave like a 410: the page explains and points to open ones, out of the index.
+    // AEO v3: a closed round stays indexed for about 18 months (it says so and points to open ones).
     noindex: !listingIndexable(d, now),
   });
 }
@@ -141,9 +145,75 @@ export default async function ListingPage({ params }: Props) {
   const tags = displayTags(d.tags);
   const guide = guideReadiness(d, now);
   const modified = lastmodOf(d);
-  // The summary is already the lede; the About pane only adds what it doesn't say.
+  // AEO v3: the answer block sits under the H1, so the organiser's summary opens the "What is" pane.
   const summaryText = d.summary?.replace(/\s+/g, " ").trim();
-  const about = d.description ? paragraphs(d.description).filter((p) => p !== summaryText) : [];
+  const about = [...(summaryText ? [summaryText] : []), ...(d.description ? paragraphs(d.description).filter((p) => p !== summaryText) : [])];
+
+  // AEO v3 (2026-12-12): answer block, takeaways and FAQ from the listing's own fields plus
+  // Onward Scout's datasets; same URL, title and H1 as before.
+  const ri = returnshipIndex();
+  const hi = hackathonIndex();
+  const ai = acceleratorTerms();
+  const insight = insightFor(d.type, d.slug, {
+    returnships: ri ? { rows: ri.rows, name: ri.name } : null,
+    hackathons: hi ? { rows: hi.rows, name: hi.name } : null,
+    accelerators: ai ? { rows: ai.rows, name: ai.name } : null,
+  });
+  const checkedAt = d.verifiedAt ?? modified;
+  const platform = d.apply.platform;
+  const answer = listingAnswer({
+    name: d.name,
+    typeLabel: def.label.en,
+    orgName: d.orgName,
+    place,
+    timing,
+    closed,
+    cycle: d.cycle,
+    benefit,
+    eligibility,
+    checkedAt,
+    platform,
+    requiresAccount: d.requiresAccount,
+    insight,
+    now,
+  });
+  const short = d.name.length <= 60 ? d.name : `this ${def.label.en.toLowerCase()}`;
+  const materialsLine = checklist.length
+    ? `${d.requiredMaterials.length ? "What the official page asks for:" : `What ${def.plural.en.toLowerCase()} usually ask for:`} ${checklist
+        .slice(0, 4)
+        .map((c) => c.label.toLowerCase())
+        .join(", ")}${checklist.length > 4 ? ` and ${checklist.length - 4} more` : ""}.`
+    : null;
+  const takeaways = listingTakeaways(answer, [
+    ...insight.takeaways,
+    closed && similar.length ? `${similar.length} similar ${def.plural.en.toLowerCase()} are open now; they are listed right below.` : null,
+    materialsLine,
+    costs.length ? `${costs[0].replace(/\.$/, "")}.` : null,
+    ...eligibility.slice(2).map((e) => `${e.replace(/\.$/, "")}.`),
+    moreFromOrg.length ? `${d.orgName ?? "The same organiser"} has ${moreFromOrg.length} more open ${moreFromOrg.length === 1 ? "listing" : "listings"} on Onward Scout.` : null,
+    !closed ? "Onward Scout drafts this application from your résumé for free; nothing is sent until you tap." : null,
+  ]).slice(0, 5);
+  const deadlineAnswer = closed
+    ? `This round closed${timing.date ? ` on ${formatDay(timing.date)}` : ""}.${d.cycle ? ` The organiser describes the cycle as: ${d.cycle.replace(/\.$/, "")}.` : ""} Onward Scout lists the next round as soon as the official page opens it.`
+    : timing.tone === "soon" || timing.tone === "open"
+      ? `Applications close on ${formatDay(timing.date as string)}. Leave a few days for the official form: it often asks for more than the CV.`
+      : timing.tone === "rolling"
+        ? "There is no fixed deadline: applications are read as they arrive, so earlier is better."
+        : timing.tone === "cycle" && d.cycle
+          ? `The organiser describes the cycle as: ${d.cycle.replace(/\.$/, "")}.`
+          : "The organiser has not published dates yet. Check the official page before you plan around it.";
+  const faqs: FaqItem[] = [];
+  const pushFaq = (f: FaqItem | null) => {
+    if (f && f.a && faqs.length < 5 && !faqs.some((x) => x.q === f.q)) faqs.push(f);
+  };
+  insight.faqs.forEach(pushFaq);
+  pushFaq({ q: `When is the ${short} deadline?`, a: deadlineAnswer });
+  if (eligibility.length && !faqs.some((f) => f.q.startsWith("Who can"))) pushFaq({ q: `Who can apply to ${short}?`, a: `${eligibility.slice(0, 4).map((e) => e.replace(/\.$/, "")).join(". ")}. The official page is the final word on eligibility.` });
+  pushFaq({
+    q: `How do you apply to ${short}?`,
+    a: `${routeSentence(platform, d.requiresAccount)} ${materialsLine ?? ""} Onward Scout can draft the application from your résumé first; you read it before anything is sent.`.replace(/\s+/g, " "),
+  });
+  const questions = questionPostsFor(def.slug, [d.orgName ?? "", ...d.geo.countries.map(countryName), ...d.name.split(/\s+/).slice(0, 2)], 3);
 
   const dates = eventDatesOf(d.tags);
   const located = d.geo.remote === "remote" || d.geo.cities.length > 0 || d.geo.countries.length > 0;
@@ -177,6 +247,7 @@ export default async function ListingPage({ params }: Props) {
   return (
     <>
       <JsonLd data={ld} />
+      {faqs.length >= 2 ? <JsonLd data={faqLd(faqs)} /> : null}
       <Container className="pt-8 sm:pt-12">
         <Breadcrumbs
           items={[
@@ -212,8 +283,38 @@ export default async function ListingPage({ params }: Props) {
               ) : null}
             </p>
           ) : null}
-          {d.summary ? <p className="lede mt-5 sm:text-[1.12rem]">{d.summary}</p> : null}
+          {modified ? (
+            <p className="mt-2 text-[0.86rem] text-ink-4">
+              Last updated <time dateTime={modified}>{formatPostDate(modified)}</time>
+              {d.verifiedAt ? (
+                <>
+                  {" "}· official page checked <time dateTime={d.verifiedAt}>{formatPostDate(d.verifiedAt)}</time>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          <div className="pane relative mt-6 overflow-hidden px-6 py-5 before:absolute before:inset-y-5 before:left-0 before:w-[4px] before:rounded-r-full before:bg-accent sm:px-8 sm:py-6">
+            <p className="eyebrow eyebrow-accent">The short answer</p>
+            <p className="mt-2 text-[1.08rem] leading-relaxed text-ink" data-answer>
+              {answer}
+            </p>
+          </div>
           {!closed ? <ApplyCta opportunityId={d.id} type={d.type} className="mt-7" /> : null}
+          {takeaways.length >= 3 ? (
+            <section aria-labelledby="takeaways" className="mt-8">
+              <h2 id="takeaways" className="eyebrow">
+                Key takeaways
+              </h2>
+              <ul className="mt-3 grid gap-2">
+                {takeaways.map((t) => (
+                  <li key={t} className="flex gap-2.5 text-[1rem] leading-relaxed text-ink-2">
+                    <Check size={18} aria-hidden className="mt-1 shrink-0 text-pine" />
+                    <span className="min-w-0">{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </header>
       </Container>
 
@@ -240,7 +341,7 @@ export default async function ListingPage({ params }: Props) {
           <div className="grid min-w-0 content-start gap-4">
             {about.length ? (
               <Pane pad="lg" className="min-w-0">
-                <h2 className="eyebrow">About</h2>
+                <h2 className="headline text-[1.3rem] text-ink sm:text-[1.45rem]">What is {short}?</h2>
                 <div className="prose-ui mt-3">
                   {about.map((p, i) => (
                     <p key={i}>{p}</p>
@@ -250,7 +351,7 @@ export default async function ListingPage({ params }: Props) {
             ) : null}
 
             <Pane pad="lg" className="min-w-0">
-              <h2 className="eyebrow">Who can apply</h2>
+              <h2 className="headline text-[1.3rem] text-ink sm:text-[1.45rem]">Who can apply to {short}?</h2>
               {eligibility.length ? (
                 <ul className="mt-4 grid gap-2.5">
                   {eligibility.map((e) => (
@@ -266,7 +367,7 @@ export default async function ListingPage({ params }: Props) {
             </Pane>
 
             <Pane pad="lg" className="min-w-0">
-              <h2 className="eyebrow">What you will need</h2>
+              <h2 className="headline text-[1.3rem] text-ink sm:text-[1.45rem]">What do you need to apply?</h2>
               {!d.requiredMaterials.length ? (
                 <p className="mt-2 text-[0.9rem] text-ink-3">Typical for {def.plural.en.toLowerCase()}; the official page has the exact list.</p>
               ) : null}
@@ -284,7 +385,7 @@ export default async function ListingPage({ params }: Props) {
             </Pane>
 
             <Pane pad="lg" className="min-w-0">
-              <h2 className="eyebrow">How to apply</h2>
+              <h2 className="headline text-[1.3rem] text-ink sm:text-[1.45rem]">How do you apply to {short}?</h2>
               <p className="mt-3 text-[0.98rem] leading-relaxed text-ink-2">
                 {officialUrl ? "Applications go through the official page" : "The organiser has not published an application link here"}
                 {d.apply.platform ? ` (${d.apply.platform.replace(/[_-]+/g, " ")})` : ""}
@@ -311,7 +412,7 @@ export default async function ListingPage({ params }: Props) {
             </Pane>
 
             <Pane pad="lg" className="min-w-0">
-              <h2 className="eyebrow eyebrow-accent">How Onward Scout helps</h2>
+              <h2 className="headline text-[1.3rem] text-ink sm:text-[1.45rem]">Can Onward Scout apply for you?</h2>
               <p className="mt-3 text-[1rem] leading-relaxed text-ink-2">{scoutHelpFor(d)}</p>
               <p className="mt-3 text-[0.9rem] leading-relaxed text-ink-3">
                 Every answer is drafted from your own documents and cites where each fact came from; anything we can&rsquo;t source is flagged for you, never invented.
@@ -379,6 +480,48 @@ export default async function ListingPage({ params }: Props) {
           </aside>
         </div>
       </Section>
+
+      {faqs.length >= 2 ? (
+        <Container className="mt-4">
+          <section aria-labelledby="faq" className="max-w-3xl">
+            <h2 id="faq" className="headline text-[1.6rem] text-ink sm:text-[1.9rem]">
+              Questions about {short}
+            </h2>
+            <div className="mt-5 grid gap-3">
+              {faqs.map((f) => (
+                <div key={f.q} className="pane px-6 py-5">
+                  <h3 className="text-[1.05rem] font-semibold leading-snug text-ink">{f.q}</h3>
+                  <p className="mt-2 text-[0.98rem] leading-relaxed text-ink-2">{f.a}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </Container>
+      ) : null}
+
+      {questions.length ? (
+        <Container className="mt-12">
+          <section aria-labelledby="related-questions" className="max-w-3xl">
+            <h2 id="related-questions" className="eyebrow">
+              Related questions
+            </h2>
+            <ul className="mt-4 grid gap-3 md:grid-cols-2">
+              {questions.map((q) => (
+                <li key={q.slug}>
+                  <Link href={postUrl(q)} locale="en" className="pane pane-hover flex items-start justify-between gap-3 px-5 py-4 text-[1rem] font-semibold leading-snug text-ink">
+                    <span>{q.question ?? q.title}</span>
+                    <ArrowUpRight size={18} aria-hidden className="mt-0.5 shrink-0 text-accent" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </Container>
+      ) : null}
+
+      <Container className="mt-12">
+        <CiteThis title={d.name} path={path} updated={modified} className="max-w-3xl" />
+      </Container>
 
       <Section className="!pt-14 pb-20 sm:!pt-20 sm:pb-28">
         <ScoutCta

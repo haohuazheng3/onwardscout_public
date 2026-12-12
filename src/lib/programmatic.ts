@@ -700,9 +700,23 @@ export function hubIndexable(liveCount: number): boolean {
   return liveCount >= MIN_INDEX_ITEMS;
 }
 
-/** A listing page is indexed while it is public, open and has a summary of its own. */
+/** How long a closed round's page stays in the index after its deadline (AEO v3: about one cycle and a half). */
+export const CLOSED_INDEX_MS = 548 * 24 * 60 * 60 * 1000;
+
+/**
+ * A listing page is indexed while it is public, has a summary of its own and a public type.
+ * AEO v3 (2026-12-12): a closed round stays indexed — answer engines keep sending readers to it
+ * between rounds, and the page tells them it closed, when the next round is expected and what is
+ * open instead. Only rejected or unverified rows, and rounds closed for more than ~18 months, leave.
+ */
 export function listingIndexable(l: PublicListing, now: number = Date.now()): boolean {
-  return l.isPublic && l.status === "active" && !isClosed(l, now) && Boolean(l.summary && l.summary.length >= 40) && Boolean(opportunityTypeBySlug(l.typeSlug));
+  if (!l.isPublic || l.status === "rejected" || l.status === "unverified") return false;
+  if (!(l.summary && l.summary.length >= 40) || !opportunityTypeBySlug(l.typeSlug)) return false;
+  if (isClosed(l, now) && l.deadline) {
+    const t = Date.parse(l.deadline);
+    if (Number.isFinite(t) && now - t > CLOSED_INDEX_MS) return false;
+  }
+  return true;
 }
 
 export function orgIndexable(liveCount: number): boolean {

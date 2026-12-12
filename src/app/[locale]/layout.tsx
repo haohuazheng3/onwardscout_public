@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     publisher: SITE.name,
     formatDetection: { telephone: false, email: false, address: false },
     robots: indexable
-      ? { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } }
+      ? { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } }
       : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
     // A nested `openGraph` replaces the parent's whole object, so the default card is named here
     // (src/app/opengraph-image.tsx → /opengraph-image); pages override it via pageMetadata().

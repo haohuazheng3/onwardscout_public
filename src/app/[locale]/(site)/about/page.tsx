@@ -9,8 +9,9 @@ import { LogoMark } from "@/components/Logo";
 import { Breadcrumbs, CtaPane, PageHero } from "@/components/site/blocks";
 import { Section, SectionHeading } from "@/components/ui";
 import { ABOUT, pick } from "@/content/site-copy";
+import { BRAND_DEFINITION, BRAND_FAQ, brandKeyFacts } from "@/content/brand-facts";
 import { routing } from "@/i18n/routing";
-import { absoluteUrl, htmlLang, localizedPath, pageMetadata } from "@/lib/seo";
+import { absoluteUrl, faqLd, htmlLang, localizedPath, pageMetadata } from "@/lib/seo";
 import { SITE, SITE_ZH } from "@/lib/site";
 
 type Props = { params: Promise<{ locale: string }> };
@@ -47,6 +48,8 @@ export default async function AboutPage({ params }: Props) {
         }}
       />
 
+      <JsonLd data={faqLd(BRAND_FAQ.map((f) => ({ q: pick(f.q, locale), a: pick(f.a, locale) })))} />
+
       <PageHero
         crumbs={
           <Breadcrumbs
@@ -61,6 +64,37 @@ export default async function AboutPage({ params }: Props) {
         eyebrow={t("about.eyebrow")}
         title={t.rich("about.title", em)}
       />
+
+      {/* ---------- What Onward Scout is (AEO v3: category definition + key facts) ---------- */}
+      <Section className="pt-10 sm:pt-12">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+          <div className="pane min-w-0 p-6 sm:p-8">
+            <h2 className="headline text-[1.6rem] text-ink sm:text-[2rem]">{locale === "zh" ? "Onward Scout 是什么？" : "What is Onward Scout?"}</h2>
+            <p className="mt-4 text-[1.08rem] leading-relaxed text-ink" data-answer>
+              {pick(BRAND_DEFINITION, locale)}
+            </p>
+            <div className="mt-6 grid gap-3">
+              {BRAND_FAQ.map((f) => (
+                <div key={f.q.en} className="pane-inset px-5 py-4">
+                  <h3 className="text-[1.02rem] font-semibold text-ink">{pick(f.q, locale)}</h3>
+                  <p className="mt-1.5 text-[0.96rem] leading-relaxed text-ink-2">{pick(f.a, locale)}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="pane min-w-0 p-6 sm:p-8">
+            <h2 className="eyebrow">{locale === "zh" ? "关键信息" : "Key facts"}</h2>
+            <dl className="mt-3">
+              {brandKeyFacts().map((k) => (
+                <div key={k.label.en} className="border-b border-[var(--line)] py-3 last:border-b-0">
+                  <dt className="text-[0.82rem] font-semibold uppercase tracking-wide text-ink-4">{pick(k.label, locale)}</dt>
+                  <dd className="mt-1 text-[0.98rem] leading-relaxed text-ink">{pick(k.value, locale)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </Section>
 
       {/* ---------- The name ---------- */}
       <Section className="pt-12 sm:pt-16">
