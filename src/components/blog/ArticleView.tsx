@@ -173,6 +173,11 @@ export async function ArticleView({ post }: { post: Post }) {
                 ) : null}
                 <span>{post.readingMinutes} min read</span>
               </p>
+              {post.level === "Q" && post.next ? (
+                <ButtonLink href={post.next.href} prefetch={false} size="sm" className="mt-5" iconRight={<ArrowRight size={16} aria-hidden />}>
+                  {post.next.label}
+                </ButtonLink>
+              ) : null}
             </header>
 
             {tool ? (
