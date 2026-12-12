@@ -181,9 +181,9 @@ export async function LiveList(props: Record<string, string | undefined>) {
   if (!shown.length) {
     return (
       <p className="pane-inset my-6 px-5 py-4 text-[0.98rem] text-ink-2">
-        Nothing in this group is open on our list right now. We re-check official pages every week; the full list is on{" "}
+        Nothing in this group is open on our list right now. We re-check official pages every week;{" "}
         <Link href={typePath(typeSlugOf(type) ?? "")} locale="en" className="underline">
-          the full list
+          see everything we track
         </Link>
         .
       </p>

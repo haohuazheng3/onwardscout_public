@@ -67,8 +67,8 @@ export async function ArticleView({ post }: { post: Post }) {
   const named = post.related.map((r) => {
     const m = /^\/blog\/([^/]+)\/([^/]+)$/.exec(r.href);
     const target = m ? getPost(m[1], m[2]) : null;
-    return { href: r.href, label: r.label ?? target?.title ?? null, post: target };
-  }).filter((r) => r.label);
+    return { href: r.href, label: r.label ?? target?.title ?? null, post: target, pending: Boolean(m) && !target };
+  }).filter((r) => r.label && !r.pending); // a named page that is not live yet stays hidden until it is
   const related = named.length ? [] : relatedPosts(post, 3, posts);
   const dataset = post.dataset ? DATASET_FILES[post.dataset]?.load() ?? null : null;
   const h1 = post.question ?? post.title;
