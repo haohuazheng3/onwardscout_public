@@ -165,11 +165,58 @@ const withClerk = clerkMiddleware(async (auth, req) => {
   }
 });
 
+/*
+ * FlowGlance AEO beacon — keep it when editing this file.
+ * AI crawlers (GPTBot, ClaudeBot, PerplexityBot…) never run JavaScript, so the fw.js snippet cannot
+ * see them. When one requests a page, the hit is posted to FlowGlance after the response is on its
+ * way, and a failed post is dropped. People never trigger this: the last two `config.matcher`
+ * entries fire only on those user agents or on a signed agent's `signature-agent` header, and a
+ * crawler on a path this file did not handle before is reported and passed straight through.
+ */
+const FW_SITE_KEY = process.env.NEXT_PUBLIC_FLOWGLANCE_KEY;
+const FW_AI_CRAWLER = /ChatGPT-User|OAI-SearchBot|OAI-AdsBot|GPTBot|Claude-User|Claude-SearchBot|ClaudeBot|anthropic-ai|Perplexity-User|PerplexityBot|MistralAI-User|meta-externalfetcher|meta-externalagent|Meta-ExternalFetcher|Meta-ExternalAgent|FacebookBot|Google-NotebookLM|Google-CloudVertexBot|DuckAssistBot|Applebot\/|YouBot|Amazonbot|CCBot|Bytespider|cohere-ai|cohere-training-data-crawler|AI2Bot|Diffbot|PanguBot|Timpibot|omgili/i;
+const FW_BEACON_HEADERS = ["host", "signature-agent", "signature-input", "signature", "sec-fetch-dest", "sec-purpose", "next-router-prefetch", "rsc"];
+const FW_NOT_A_PAGE = /^\/(?:api|_next|_vercel)(?:\/|$)|\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|mp4|webm)$/i;
+// The paths this file handled before the beacon was added (its own matcher entries).
+const FW_OWN_SCOPE = /^\/(?:zh\/)?(?:app|checkout|admin|sign-in)(?:\/|$)|^\/api\/(?!geo|errors|health|cron\/|stripe\/webhook|inbox\/ingest|hooks\/)/;
+
+/** True for an AI crawler or a signed agent. Reports the page it asked for; never throws, never waits. */
+function reportAiCrawler(req: NextRequest, event: NextFetchEvent): boolean {
+  const ua = req.headers.get("user-agent") ?? "";
+  if (!FW_AI_CRAWLER.test(ua) && !req.headers.has("signature-agent")) return false;
+  const path = req.nextUrl.pathname;
+  if (!FW_SITE_KEY || FW_NOT_A_PAGE.test(path)) return true;
+  try {
+    const h: Record<string, string> = {};
+    for (const name of FW_BEACON_HEADERS) {
+      const value = req.headers.get(name);
+      if (value) h[name] = value;
+    }
+    event.waitUntil(
+      fetch("https://flowglance.com/api/crawl", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          k: FW_SITE_KEY,
+          p: path,
+          ua,
+          ip: req.headers.get("cf-connecting-ip") ?? req.headers.get("true-client-ip") ?? req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
+          h,
+        }),
+      }).catch(() => {}),
+    );
+  } catch {
+    // reporting must never affect the response
+  }
+  return true;
+}
+
 /**
  * Degraded mode: without CLERK_SECRET_KEY everything public keeps working (health, webhooks,
  * contact, sandbox…) and the signed-in area answers a clear 503 instead of crashing.
  */
 export default function proxy(req: NextRequest, ev: NextFetchEvent) {
+  if (reportAiCrawler(req, ev) && !FW_OWN_SCOPE.test(req.nextUrl.pathname)) return NextResponse.next();
   const redirect = localeRedirect(req);
   if (redirect) return redirect;
   if (!process.env.CLERK_SECRET_KEY || !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
@@ -197,5 +244,8 @@ export const config = {
     // (consent geo, client error ingest, health, crons, the Stripe webhook, the mail worker's
     // ingest, the deploy hook): they skip the middleware and its invocation entirely.
     "/api/((?!geo|errors|health|cron/|stripe/webhook|inbox/ingest|hooks/).*)",
+    // FlowGlance AEO beacon: AI crawlers and signed agents only (see reportAiCrawler above)
+    { source: "/((?!_next/|_vercel/|api/|.*\\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|mp4|webm)$).*)", has: [{ type: "header", key: "user-agent", value: ".*(ChatGPT-User|OAI-SearchBot|OAI-AdsBot|GPTBot|Claude-User|Claude-SearchBot|ClaudeBot|anthropic-ai|Perplexity-User|PerplexityBot|MistralAI-User|meta-externalfetcher|meta-externalagent|Meta-ExternalFetcher|Meta-ExternalAgent|FacebookBot|Google-NotebookLM|Google-CloudVertexBot|DuckAssistBot|Applebot/|YouBot|Amazonbot|CCBot|Bytespider|cohere-ai|cohere-training-data-crawler|AI2Bot|Diffbot|PanguBot|Timpibot|omgili).*" }] },
+    { source: "/((?!_next/|_vercel/|api/|.*\\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|mp4|webm)$).*)", has: [{ type: "header", key: "signature-agent" }] },
   ],
 };
